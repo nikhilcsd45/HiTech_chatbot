@@ -1,0 +1,116 @@
+version: "3.9"
+
+services:
+  # ── Main FastAPI Application ────────────────────────────────────────
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: gymelite_chatbot_api
+    ports:
+      - "8000:8000"
+    environment:
+      - MONGODB_URI=mongodb://mongo:27017
+      - REDIS_URL=redis://redis:6379/0
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - CELERY_RESULT_BACKEND=redis://redis:6379/1
+    env_file:
+      - .env
+    depends_on:
+      - mongo
+      - redis
+    volumes:
+      - ./app:/app/app            # hot-reload in dev
+      - embedding_cache:/root/.cache/huggingface
+    networks:
+      - gymelite_net
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # ── Celery Worker (Pipeline background jobs) ────────────────────────
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: gymelite_chatbot_worker
+    command: celery -A app.pipeline.celery_app worker --loglevel=info --concurrency=2
+    environment:
+      - MONGODB_URI=mongodb://mongo:27017
+      - REDIS_URL=redis://redis:6379/0
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - CELERY_RESULT_BACKEND=redis://redis:6379/1
+    env_file:
+      - .env
+    depends_on:
+      - mongo
+      - redis
+    volumes:
+      - embedding_cache:/root/.cache/huggingface
+    networks:
+      - gymelite_net
+    restart: unless-stopped
+
+  # ── Celery Flower (monitoring UI) ───────────────────────────────────
+  flower:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: gymelite_chatbot_flower
+    command: celery -A app.pipeline.celery_app flower --port=5555
+    ports:
+      - "5555:5555"
+    env_file:
+      - .env
+    depends_on:
+      - redis
+      - worker
+    networks:
+      - gymelite_net
+    restart: unless-stopped
+
+  # ── MongoDB ─────────────────────────────────────────────────────────
+  mongo:
+    image: mongo:7.0
+    container_name: gymelite_mongo
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    networks:
+      - gymelite_net
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  # ── Redis ───────────────────────────────────────────────────────────
+  redis:
+    image: redis:7.2-alpine
+    container_name: gymelite_redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - gymelite_net
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  mongo_data:
+  redis_data:
+  embedding_cache:        # cache the downloaded sentence-transformer model
+
+networks:
+  gymelite_net:
+    driver: bridge

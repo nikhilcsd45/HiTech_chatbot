@@ -1,0 +1,15 @@
+# Environment variables
+.env
+.env.*
+.env.local
+
+# Python caches and bytecode
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+
+# Temp folders
+temp/
+tmp/
