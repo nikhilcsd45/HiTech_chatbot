@@ -2,6 +2,7 @@
 MongoDB async client using Motor.
 Provides a single shared database reference used across the app.
 """
+import certifi
 import motor.motor_asyncio
 from app.config import get_settings
 
@@ -15,14 +16,31 @@ _db = None
 def get_client() -> motor.motor_asyncio.AsyncIOMotorClient:
     global _client
     if _client is None:
-        _client = motor.motor_asyncio.AsyncIOMotorClient(settings.mongodb_uri)
+        client_kwargs = {}
+        # Auto-configure SSL/TLS CA certificates for MongoDB Atlas / TLS URIs
+        if (
+            "mongodb+srv://" in settings.mongodb_uri
+            or "tls=true" in settings.mongodb_uri.lower()
+            or "ssl=true" in settings.mongodb_uri.lower()
+        ):
+            client_kwargs["tlsCAFile"] = certifi.where()
+
+        _client = motor.motor_asyncio.AsyncIOMotorClient(
+            settings.mongodb_uri,
+            **client_kwargs
+        )
     return _client
 
 
 def get_db():
     global _db
     if _db is None:
-        _db = get_client()[settings.mongodb_db_name]
+        client = get_client()
+        try:
+            default_db = client.get_default_database()
+            _db = default_db if default_db is not None else client[settings.mongodb_db_name]
+        except Exception:
+            _db = client[settings.mongodb_db_name]
     return _db
 
 

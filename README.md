@@ -13,7 +13,7 @@ It also features a background data pipeline to clean, embed, and ingest Q&A docu
 ## Technical Stack
 - **Framework**: FastAPI (Async)
 - **Background Worker**: Celery + Redis
-- **Database**: MongoDB (motor async driver / PyMongo)
+- **Database**: MongoDB (motor async driver / PyMongo) — Fully supports both local MongoDB (`mongodb://`) and MongoDB Atlas (`mongodb+srv://`) cloud clusters with TLS/SSL.
 - **Embeddings**: SentenceTransformers `all-MiniLM-L6-v2` (Local, completely free)
 - **Vector Search**: Custom in-memory NumPy Cosine Similarity over local MongoDB vectors
 - **LLM API**: Configurable OpenAI-compatible client (Defaults to **Groq** using `llama-3.3-70b-versatile`)

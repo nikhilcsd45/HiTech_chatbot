@@ -2,6 +2,7 @@
 Data Pipeline: Loader.
 Connects to MongoDB synchronously (using pymongo) and loads records for indexing.
 """
+import certifi
 from pymongo import MongoClient
 import structlog
 from app.config import get_settings
@@ -12,8 +13,20 @@ settings = get_settings()
 
 def get_sync_db():
     """Return a synchronous MongoClient db instance for Celery tasks."""
-    client = MongoClient(settings.mongodb_uri)
-    return client[settings.mongodb_db_name]
+    client_kwargs = {}
+    if (
+        "mongodb+srv://" in settings.mongodb_uri
+        or "tls=true" in settings.mongodb_uri.lower()
+        or "ssl=true" in settings.mongodb_uri.lower()
+    ):
+        client_kwargs["tlsCAFile"] = certifi.where()
+
+    client = MongoClient(settings.mongodb_uri, **client_kwargs)
+    try:
+        default_db = client.get_default_database()
+        return default_db if default_db is not None else client[settings.mongodb_db_name]
+    except Exception:
+        return client[settings.mongodb_db_name]
 
 
 def load_dirty_records(full_reindex: bool = False) -> list[dict]:
